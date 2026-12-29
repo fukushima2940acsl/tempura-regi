@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>天ぷらレジ</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="天ぷらレジ"><meta name="theme-color" content="#223a78">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10162a);--side:light-dark(#f3efe6,#1a2240);--ink:light-dark(#171c30,#f2f0ea);--sub:light-dark(#5a5f72,#b0b5ca);--line:light-dark(#d8d3c6,#38426a);--key:light-dark(#fff,#28325a);--ai:#223a78;--shu:#cf3f26;--red:light-dark(#b8321b,#ff8d75)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:500 17px/1.5 "Hiragino Sans",sans-serif;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit;touch-action:manipulation}
+button{border:0;border-radius:12px;min-height:48px;padding:8px 18px;font-weight:700;background:var(--key);border:1px solid var(--line);cursor:pointer}
+button:active{filter:brightness(.88)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #f0a91f;outline-offset:2px}
+.go{background:var(--shu);color:#fff;border-color:transparent;font-size:24px;font-weight:900;min-height:76px;width:100%}
+.warn{color:var(--red)}
+h1,h2,p{margin:0}h2{font-size:20px;font-weight:900}
+.view{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);min-height:0}
+.pane{padding:20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
+.side{background:var(--side)}
+.push{margin-top:auto}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.row b{font-weight:900;white-space:nowrap}
+@media(max-width:699px){html,body{height:auto;min-height:100%}.view{grid-template-columns:minmax(0,1fr)}.pane{overflow:visible;padding:16px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--ai);color:#fff;display:flex;align-items:center;gap:8px 20px;padding:10px 20px;flex-wrap:wrap}
+header h1{font-size:22px;font-weight:900}
+header nav{display:flex;gap:6px;margin-left:auto}
+header button{background:none;border-color:transparent;color:#fff}
+header button[aria-current=page]{background:#fff;color:#223a78}
+</style>
+<header><h1>天ぷらレジ</h1><nav><button id="tab-reg">レジ</button><button id="tab-check">レジ点検</button><button id="tab-log">売上・取り消し</button></nav></header>
+
+<style>
+#items{flex:1;display:grid;grid-template-columns:1fr 1fr}
+#items button{border:0;border-radius:0;color:#fff;background:var(--ai);display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:12px;text-align:center;padding:24px;min-height:320px;position:relative}
+#items button+button{background:var(--shu)}
+#items strong{font-size:clamp(24px,3vw,40px);line-height:1.3;font-weight:900;word-break:keep-all;overflow-wrap:anywhere}#items strong span{display:inline-block}
+#items i{font-style:normal;font-size:clamp(38px,5vw,64px);font-weight:900;line-height:1.2}
+#items em{position:absolute;top:18px;right:18px;font-style:normal;font-size:24px;font-weight:900;background:#fff;color:#171c30;border-radius:99px;min-width:52px;line-height:52px;text-align:center;padding:0 12px}
+.line{border-bottom:1px solid var(--line);padding-bottom:14px}
+.line .step{display:flex;align-items:center;gap:8px;margin-top:6px}
+.step button{width:52px;min-height:52px;padding:0;font-size:26px}.step span{min-width:44px;text-align:center;font-size:24px;font-weight:900}.step b{margin-left:auto;font-size:22px}
+.cnt b{font-size:34px;line-height:1.1}.tot b{font-size:46px;line-height:1.1}
+@media(min-width:700px) and (orientation:portrait){#items{grid-template-columns:1fr}}
+@media(max-width:699px){#items button{min-height:250px;padding:16px}}
+</style>
+<main class="view" id="v-reg">
+ <div id="items"></div>
+ <section class="pane side">
+  <div class="row"><h2>お買い上げ</h2><button id="clear" class="warn">全て消す</button></div>
+  <p id="empty">商品をタップすると登録されます。</p>
+  <div id="cart" style="display:grid;gap:14px"></div>
+  <div class="push row cnt"><span>登録合計数</span><b id="cnt"></b></div>
+  <div class="row tot"><span>小計</span><b id="sub"></b></div>
+  <button class="go" id="to-pay">小計へ進む</button>
+ </section>
+</main>
+
+<style>
+#pads,.pads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;flex:1;min-height:340px}
+#pads button,.pads button{font-size:32px;font-weight:900;min-height:64px;padding:4px}
+#quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#quick button{padding:6px 2px;min-height:56px;white-space:nowrap}
+.big{border-bottom:1px solid var(--line);padding-bottom:12px;align-items:baseline;flex-wrap:wrap}
+.big b{font-size:clamp(38px,5vw,60px);line-height:1.1;margin-left:auto}
+.chg b{font-size:clamp(50px,7.4vw,92px);color:var(--red)}
+</style>
+<main class="view" id="v-pay" hidden>
+ <section class="pane">
+  <div class="row"><h2>小計</h2><button id="back">商品登録に戻る</button></div>
+  <div id="pay-lines"></div>
+  <div class="row big"><span id="pay-cnt"></span><b id="pay-total"></b></div>
+  <div class="row big"><span>お預かり</span><b id="pay-in"></b></div>
+  <div class="row big chg" style="border:0" aria-live="polite"><span id="chg-l"></span><b id="chg"></b></div>
+ </section>
+ <section class="pane side">
+  <div id="quick"></div><div id="pads"></div>
+  <button class="go" id="commit">会計してレシート発行</button>
+ </section>
+</main>
+
+<style>
+.rcpt{background:#fffdf7;color:#1a1a1a;width:100%;max-width:360px;margin:0 auto;padding:26px 22px 30px;position:relative;font-size:16px;box-shadow:0 3px 14px #0003;--z:10px;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),95% 100%,90% calc(100% - 8px),85% 100%,80% calc(100% - 8px),75% 100%,70% calc(100% - 8px),65% 100%,60% calc(100% - 8px),55% 100%,50% calc(100% - 8px),45% 100%,40% calc(100% - 8px),35% 100%,30% calc(100% - 8px),25% 100%,20% calc(100% - 8px),15% 100%,10% calc(100% - 8px),5% 100%,0 calc(100% - 8px))}
+.rcpt h3{margin:0;text-align:center;font-size:22px;font-weight:900;overflow-wrap:anywhere}
+.rcpt p{text-align:center;font-size:14px}
+.rcpt hr{border:0;border-top:2px dashed #aaa;margin:12px 0}
+.rcpt .t{font-size:24px;font-weight:900}
+.rcpt small{font-size:14px;display:block;color:#555}
+.rcpt u{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) rotate(-14deg);text-decoration:none;font-size:42px;font-weight:900;color:#cf3f26;border:5px solid;border-radius:10px;padding:0 16px;white-space:nowrap;background:#fffdf7d9}
+</style>
+<main class="view" id="v-done" hidden>
+ <section class="pane">
+  <h2 id="done-h"></h2>
+  <div class="row big chg"><span id="done-l"></span><b id="done-chg"></b></div>
+  <div class="row"><span>お預かり</span><b id="done-in"></b></div>
+  <div class="row"><span>合計</span><b id="done-total"></b></div>
+  <button class="go push" id="next">次のお客様へ</button>
+  <button class="warn" id="done-void">このレシートを取り消す</button>
+ </section>
+ <section class="pane side" id="done-r" aria-label="レシート"></section>
+</main>
+
+<style>
+#days{display:flex;align-items:center;gap:8px}#days span{font-weight:900;font-size:20px;flex:1;text-align:center}
+#stat{background:var(--ai);color:#fff;padding:16px 20px;border-radius:12px}#stat .row b{font-size:20px}#stat .top b{font-size:36px;line-height:1.2}
+#list{display:grid;gap:6px}#list button{display:grid;grid-template-columns:auto 1fr auto;gap:14px;text-align:left;align-items:center;min-height:58px}
+#list button[aria-pressed=true]{border:2px solid var(--shu)}#list .v{color:var(--sub)}#list .v b{text-decoration:line-through}
+#shop{width:100%;font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--key);-webkit-user-select:text;user-select:text}
+label,#sync{font-size:14px;color:var(--sub)}
+dialog{border:0;border-radius:16px;padding:26px;width:min(440px,92vw);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}
+dialog div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}dialog button{min-height:60px}
+dialog .yes{background:var(--shu);color:#fff;border-color:transparent}
+</style>
+<main class="view" id="v-log" hidden>
+ <section class="pane">
+  <div id="days"><button id="prev">前の日</button><span id="day"></span><button id="nextd">次の日</button></div>
+  <div id="stat"></div>
+  <div id="list"></div>
+  <div class="push"><label for="shop">レシートに印字する店名（空欄なら印字なし）</label><input id="shop" maxlength="30" autocomplete="off"></div>
+  <button id="csv">全期間の売上をCSVで書き出す</button>
+  <p id="sync"></p>
+ </section>
+ <section class="pane side"><div id="log-r"></div><button class="warn" id="log-void">このレシートを取り消す</button></section>
+</main>
+<style>
+.pads{min-height:260px}.pads button{min-height:56px;font-size:28px}
+#open-amt{font-size:clamp(54px,8vw,96px);font-weight:900;line-height:1.1}
+#den{display:grid;gap:6px}
+#den button{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);align-items:baseline;text-align:right;min-height:50px;padding:6px 16px;font-size:18px}
+#den button b{font-size:22px;font-weight:900}#den button[aria-pressed=true]{outline:3px solid var(--shu);outline-offset:-2px}
+#v-check #diff b{font-size:36px;line-height:1.1}#diff.ng b{color:var(--red)}
+#v-check .side{gap:8px}#v-check .row b{font-size:22px}
+#chk-log p{border-bottom:1px solid var(--line);padding:8px 0;display:flex;flex-wrap:wrap;gap:2px 16px}#chk-log b{margin-left:auto}
+</style>
+<main class="view" id="v-open" hidden>
+ <section class="pane">
+  <h2 id="open-h"></h2>
+  <p>お釣り用にレジへ入れたお金の合計を入力してください。レジ点検の計算の出発点になります。</p>
+  <div id="open-amt" aria-live="polite"></div>
+ </section>
+ <section class="pane side"><div class="pads" data-to="flo"></div><button class="go" id="open-ok"></button><button id="open-no">変更しない</button></section>
+</main>
+<main class="view" id="v-check" hidden>
+ <section class="pane">
+  <div class="row"><h2>レジ内の枚数</h2><button id="cnt-clear" class="warn">枚数を消す</button></div>
+  <div id="den"></div>
+  <h2 style="margin-top:10px">今日の点検記録</h2><div id="chk-log"></div>
+ </section>
+ <section class="pane side">
+  <div class="row"><span>準備金</span><b id="c-flo"></b></div>
+  <div class="row"><span>今日の売上</span><b id="c-sales"></b></div>
+  <div class="row" style="border-top:1px solid var(--line);padding-top:6px"><span>あるべき金額（理論）</span><b id="c-theo"></b></div>
+  <div class="row"><span>数えた金額（実際）</span><b id="c-act"></b></div>
+  <div class="row" id="diff" aria-live="polite"><span id="diff-l"></span><b id="diff-v"></b></div>
+  <div class="pads" data-to="cnt"></div>
+  <button id="cnt-next">次の金種へ</button>
+  <button class="go" id="chk-ok">点検結果を記録</button>
+  <button id="flo-edit">準備金を変更</button>
+ </section>
+</main>
+<dialog id="ask"><h2 id="ask-h"></h2><p id="ask-p" style="margin-top:8px"></p><div><button id="ask-no">やめる</button><button class="yes" id="ask-yes"></button></div></dialog>
+
+<script>
+{
+const FLOAT=20000,DEN=[10000,5000,1000,500,100,50,10,5,1]; // 準備金の初期値と金種
+// 商品の追加・価格変更はここを編集
+const ITEMS=[{id:'ebi',name:'上海老天2本セット',price:700},{id:'kaki',name:'かき揚げ2個セット',price:350}];
+const $=i=>document.getElementById(i),yen=n=>'¥'+Number(n).toLocaleString('ja-JP');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const p2=n=>String(n).padStart(2,'0'),dayOf=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('reg.'+k))??d}catch{return d}};
+let localOk=true;const save=(k,v)=>{try{localStorage.setItem('reg.'+k,JSON.stringify(v))}catch{localOk=false}};
+let S=Object.assign({view:'reg',cart:{},paid:'',cur:null,flo:'',cnt:{},den:DEN[0],edit:false},load('state',{}));
+let sales=load('sales',[]),floats=load('floats',[]),checks=load('checks',[]),shop=load('shop',''),day=dayOf(new Date()),pick=null;
+const qty=id=>S.cart[id]||0,count=()=>ITEMS.reduce((a,i)=>a+qty(i.id),0),total=()=>ITEMS.reduce((a,i)=>a+qty(i.id)*i.price,0);
+const today=()=>dayOf(new Date()),floatOf=d=>floats.find(f=>f.id===d);
+// 当日の現金の動き：当日の会計 − 当日に取り消して返金した分
+const cashOf=d=>sales.reduce((a,s)=>a+(s.day===d?s.total:0)-(s.voidAt&&dayOf(new Date(s.voidAt))===d?s.total:0),0);
+const counted=()=>DEN.reduce((a,n)=>a+n*Number(S.cnt[n]||0),0),anyCnt=()=>DEN.some(n=>S.cnt[n]!=null&&S.cnt[n]!=='');
+const openAmt=()=>S.flo===''?(S.edit?floatOf(today())?.amount??FLOAT:FLOAT):Number(S.flo);
+const gap=n=>n===0?'一致':n>0?'過剰':'不足',signed=n=>(n>0?'+':n<0?'−':'')+yen(Math.abs(n));
+const byId=id=>sales.find(s=>s.id===id);
+
+$('items').innerHTML=ITEMS.map(i=>`<button data-add="${i.id}"><em id="b-${i.id}"></em><strong>${esc(i.name).replace(/(\d.*)/,'<span>$1</span>')}</strong><i>${yen(i.price)}</i></button>`).join('');
+$('cart').innerHTML=ITEMS.map(i=>`<div class="line" id="l-${i.id}"><div class="row"><b style="white-space:normal">${esc(i.name)}</b><span>${yen(i.price)}</span></div><div class="step"><button data-dec="${i.id}" aria-label="${esc(i.name)}を1つ減らす">−</button><span id="q-${i.id}"></span><button data-add="${i.id}" aria-label="${esc(i.name)}を1つ増やす">＋</button><b id="a-${i.id}"></b></div></div>`).join('');
+$('quick').innerHTML=[['ちょうど','just'],['¥1,000',1000],['¥5,000',5000],['¥10,000',10000]].map(([l,v])=>`<button data-quick="${v}">${l}</button>`).join('');
+$('den').innerHTML=DEN.map(n=>`<button data-den="${n}"><span>${n.toLocaleString()}円</span><b id="n-${n}"></b><span id="m-${n}"></span></button>`).join('');
+for(const p of document.querySelectorAll('.pads'))p.innerHTML=['7','8','9','4','5','6','1','2','3','0','00','C'].map(k=>`<button data-${p.dataset.to}="${k}"${k==='C'?' class="warn" aria-label="入力を消す"':''}>${k}</button>`).join('');
+$('pads').innerHTML=['7','8','9','4','5','6','1','2','3','0','00','C'].map(k=>`<button data-key="${k}"${k==='C'?' class="warn" aria-label="お預かりを消す"':''}>${k}</button>`).join('');
+
+const receipt=s=>{const d=new Date(s.at);return `<article class="rcpt">${s.shop?`<h3>${esc(s.shop)}</h3>`:''}<h3 style="font-size:18px">レシート</h3><p>${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 ${p2(d.getHours())}:${p2(d.getMinutes())}<br>No. ${esc(s.no)}</p><hr>${s.lines.map(l=>`<div>${esc(l.name)}</div><div class="row"><small>${yen(l.price)} × ${Number(l.qty)}</small><b>${yen(l.price*l.qty)}</b></div>`).join('')}<hr><div class="row"><span>合計点数</span><b>${Number(s.count)}点</b></div><div class="row t"><span>合計</span><b>${yen(s.total)}</b></div><div class="row"><span>お預かり</span><b>${yen(s.paid)}</b></div><div class="row"><span>お釣り</span><b>${yen(s.paid-s.total)}</b></div><hr><p>ありがとうございました</p>${s.voidAt?'<u>取消済</u>':''}</article>`};
+
+function draw(){
+ const fl=floatOf(today());if((S.view==='reg'||S.view==='pay'||S.view==='check')&&!fl){S.view='open';S.edit=false}if(S.view==='open'&&fl&&!S.edit)S.view='reg';
+ const n=count(),t=total();
+ if(S.view==='pay'&&!n)S.view='reg';
+ const done=byId(S.cur);if(S.view==='done'&&!done)S.view='reg';
+ save('state',S);
+ for(const v of['reg','pay','done','log','open','check'])$('v-'+v).hidden=S.view!==v;
+ const tab=S.view==='log'?'log':S.view==='check'||S.edit&&S.view==='open'?'check':'reg';for(const t of['reg','check','log'])$('tab-'+t).setAttribute('aria-current',t===tab?'page':'false');
+ for(const i of ITEMS){const q=qty(i.id);$('b-'+i.id).textContent=q;$('b-'+i.id).hidden=!q;$('l-'+i.id).hidden=!q;$('q-'+i.id).textContent=q;$('a-'+i.id).textContent=yen(q*i.price)}
+ $('empty').hidden=!!n;$('clear').hidden=!n;$('cnt').textContent=n+'点';$('sub').textContent=yen(t);$('to-pay').disabled=!n;
+ if(S.view==='pay'){
+  const paid=Number(S.paid||0),diff=paid-t;
+  $('pay-lines').innerHTML=ITEMS.filter(i=>qty(i.id)).map(i=>`<div class="row"><span>${esc(i.name)} × ${qty(i.id)}</span><b>${yen(i.price*qty(i.id))}</b></div>`).join('');
+  $('pay-cnt').textContent=`合計 ${n}点`;$('pay-total').textContent=yen(t);$('pay-in').textContent=yen(paid);
+  $('chg-l').textContent=S.paid!==''&&diff<0?'不足':'お釣り';$('chg').textContent=S.paid===''?'—':yen(Math.abs(diff));$('commit').disabled=S.paid===''||diff<0;
+ }
+ if(S.view==='done'){
+  $('done-h').textContent=done.voidAt?'取り消しました':'会計が完了しました';$('done-l').textContent=done.voidAt?'返金額':'お釣り';
+  $('done-chg').textContent=yen(done.voidAt?done.total:done.paid-done.total);$('done-in').textContent=yen(done.paid);$('done-total').textContent=yen(done.total);
+  $('done-void').hidden=!!done.voidAt;$('done-r').innerHTML=receipt(done);
+ }
+ if(S.view==='open'){$('open-h').textContent=S.edit?'今日の準備金を変更':'今日の準備金を登録';$('open-amt').textContent=yen(openAmt());$('open-ok').textContent=S.edit?'変更する':'登録してレジを始める';$('open-no').hidden=!S.edit}
+ if(S.view==='check')drawCheck();
+ if(S.view==='log')drawLog();
+}
+function drawCheck(){
+ const d=today(),f=floatOf(d).amount,c=cashOf(d),act=counted(),any=anyCnt(),df=act-f-c;
+ for(const n of DEN){const q=S.cnt[n]??'';$('n-'+n).textContent=(q===''?'0':Number(q).toLocaleString())+'枚';$('m-'+n).textContent=yen(n*Number(q||0));document.querySelector(`[data-den="${n}"]`).setAttribute('aria-pressed',n===S.den)}
+ $('c-flo').textContent=yen(f);$('c-sales').textContent=c<0?signed(c):yen(c);$('c-theo').textContent=yen(f+c);$('c-act').textContent=any?yen(act):'—';
+ $('diff-l').textContent=any?gap(df):'差額';$('diff-v').textContent=any?signed(df):'—';$('diff').className='row'+(any&&df?' ng':'');
+ $('chk-ok').disabled=!any;$('cnt-clear').hidden=!any;
+ $('chk-log').innerHTML=checks.filter(x=>x.day===d).sort((a,b)=>b.at-a.at).map(x=>{const t=new Date(x.at),g=x.actual-x.theory;return `<p><span>${p2(t.getHours())}:${p2(t.getMinutes())}</span><span>理論 ${yen(x.theory)}</span><span>実際 ${yen(x.actual)}</span><b class="${g?'warn':''}">${gap(g)}${g?' '+signed(g):''}</b></p>`}).join('')||'<p>まだ記録はありません。</p>';
+}
+function drawLog(){
+ const L=sales.filter(s=>s.day===day).sort((a,b)=>b.at-a.at),ok=L.filter(s=>!s.voidAt),all=sales.filter(s=>!s.voidAt),sum=(a,f)=>a.reduce((x,s)=>x+f(s),0);
+ const [y,m,d]=day.split('-').map(Number),now=today();
+ $('day').textContent=`${m}月${d}日（${'日月火水木金土'[new Date(y,m-1,d).getDay()]}）${day===now?' 今日':''}`;$('nextd').disabled=day>=now;
+ $('stat').innerHTML=`<div class="row top"><span>売上</span><b>${yen(sum(ok,s=>s.total))}</b></div><div class="row"><span>会計 ${ok.length}件${L.length-ok.length?`（ほか取消 ${L.length-ok.length}件）`:''}</span><b>${sum(ok,s=>s.count)}点</b></div>`+ITEMS.map(i=>`<div class="row"><span>${esc(i.name)}</span><b>${sum(ok,s=>sum(s.lines.filter(l=>l.id===i.id),l=>l.qty))}点</b></div>`).join('')+`<div class="row" style="border-top:1px solid #ffffff55;margin-top:8px;padding-top:8px"><span>全期間の累計　${sum(all,s=>s.count)}点</span><b>${yen(sum(all,s=>s.total))}</b></div>`;
+ if(!L.some(s=>s.id===pick))pick=L[0]?.id??null;
+ $('list').innerHTML=L.map(s=>{const t=new Date(s.at);return `<button data-pick="${esc(s.id)}" aria-pressed="${s.id===pick}" class="${s.voidAt?'v':''}"><span>${p2(t.getHours())}:${p2(t.getMinutes())}</span><span>No. ${esc(s.no)}　${Number(s.count)}点${s.voidAt?'　取消済':''}</span><b>${yen(s.total)}</b></button>`}).join('')||'<p>この日の会計はまだありません。</p>';
+ const s=byId(pick);$('log-r').innerHTML=s?receipt(s):'<p>会計すると、ここにレシートが表示されます。</p>';$('log-void').hidden=!s||!!s.voidAt;drawSync();
+}
+function drawSync(){$('sync').textContent=localOk?'売上はこのiPadの中だけに保存されています。営業後にCSVを書き出して控えを残してください。':'このブラウザでは売上を保存できません。プライベートブラウズを解除してください。'}
+
+const T={sales:()=>sales,floats:()=>floats,checks:()=>checks};
+const store=(o,c='sales')=>{save(c,T[c]())};
+function commit(){
+ if(!floatOf(today()))return draw();
+ const n=count(),t=total(),paid=Number(S.paid||0);if(S.view!=='pay'||!n||S.paid===''||paid<t)return;
+ const now=new Date(),dd=dayOf(now),seq=1+Math.max(0,...sales.filter(s=>s.day===dd).map(s=>Number(s.seq)||0));
+ const s={id:now.getTime().toString(36)+Math.random().toString(36).slice(2,6),no:dd.slice(5).replace('-','')+'-'+String(seq).padStart(3,'0'),seq,day:dd,at:now.getTime(),shop,lines:ITEMS.filter(i=>qty(i.id)).map(i=>({...i,qty:qty(i.id)})),count:n,total:t,paid,voidAt:null};
+ sales.push(s);Object.assign(S,{view:'done',cart:{},paid:'',cur:s.id});day=dd;pick=s.id;store(s);draw();
+}
+let onYes=null;
+const ask=(h,p,y,f)=>{$('ask-h').textContent=h;$('ask-p').textContent=p;$('ask-yes').textContent=y;onYes=f;$('ask').showModal()};
+$('ask-no').onclick=()=>$('ask').close();$('ask-yes').onclick=()=>{$('ask').close();onYes?.();onYes=null};
+const cancel=id=>{const s=byId(id);if(!s||s.voidAt)return;ask('レシートを取り消しますか？',`No. ${s.no}（${s.count}点）。お客様に ${yen(s.total)} を返金してください。取り消しは元に戻せません。`,'取り消す',()=>{s.voidAt=Date.now();store(s);draw()})};
+const key=k=>{if(k==='C')S.paid='';else if(k==='BS')S.paid=S.paid.slice(0,-1);else{const v=String(Number(S.paid+k));if(v.length<=7)S.paid=v}draw()};
+const go=v=>{S.view=v;draw();scrollTo(0,0)};
+const shift=n=>{const [y,m,d]=day.split('-').map(Number);day=dayOf(new Date(y,m-1,d+n));draw()};
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.add){S.cart[d.add]=Math.min(99,qty(d.add)+1);draw()}
+ else if(d.dec){S.cart[d.dec]=Math.max(0,qty(d.dec)-1);draw()}
+ else if(d.key)key(d.key);
+ else if(d.cnt)cntKey(d.cnt);else if(d.flo)floKey(d.flo);else if(d.den){S.den=Number(d.den);draw()}
+ else if(d.quick){S.paid=d.quick==='just'?String(total()):d.quick;draw()}
+ else if(d.pick){pick=d.pick;draw()}});
+$('clear').onclick=()=>ask('登録した商品を全て消しますか？',`${count()}点 ${yen(total())}`,'全て消す',()=>{S.cart={};S.paid='';draw()});
+$('to-pay').onclick=()=>{S.paid='';go('pay')};$('back').onclick=()=>go('reg');$('commit').onclick=commit;$('next').onclick=()=>go('reg');
+$('tab-reg').onclick=()=>{if(S.view==='log'||S.view==='check'||S.edit){S.edit=false;go('reg')}};$('tab-check').onclick=()=>{S.edit=false;go('check')};
+const typed=(old,k,max)=>{if(k==='C')return '';if(k==='BS')return old.slice(0,-1);const v=String(Number(old+k));return v.length<=max?v:old};
+const cntKey=k=>{S.cnt[S.den]=typed(S.cnt[S.den]??'',k,4);draw()},floKey=k=>{S.flo=typed(S.flo,k,7);draw()};
+const nextDen=()=>{S.den=DEN[(DEN.indexOf(S.den)+1)%DEN.length];draw()};
+$('cnt-next').onclick=nextDen;$('cnt-clear').onclick=()=>{S.cnt={};S.den=DEN[0];draw()};
+$('flo-edit').onclick=()=>{S.edit=true;S.flo='';go('open')};$('open-no').onclick=()=>{S.edit=false;go('check')};
+$('open-ok').onclick=()=>{const d=today(),o={id:d,day:d,amount:openAmt(),at:Date.now()},k=floats.findIndex(f=>f.id===d),e=S.edit;if(k<0)floats.push(o);else floats[k]=o;S.edit=false;S.flo='';store(o,'floats');go(e?'check':'reg')};
+$('chk-ok').onclick=()=>{const d=today(),f=floatOf(d);if(!f||!anyCnt())return draw();const at=Date.now(),o={id:at.toString(36)+Math.random().toString(36).slice(2,6),day:d,at,float:f.amount,sales:cashOf(d),theory:f.amount+cashOf(d),actual:counted(),counts:Object.fromEntries(DEN.map(n=>[n,Number(S.cnt[n]||0)]))};checks.push(o);S.cnt={};S.den=DEN[0];store(o,'checks');draw();$('chk-log').scrollIntoView({block:'nearest'})};
+$('tab-log').onclick=()=>{day=today();S.edit=false;go('log')};
+$('prev').onclick=()=>shift(-1);$('nextd').onclick=()=>shift(1);
+$('done-void').onclick=()=>cancel(S.cur);$('log-void').onclick=()=>cancel(pick);
+$('shop').value=shop;$('shop').oninput=e=>{shop=e.target.value.trim();save('shop',shop)};
+addEventListener('keydown',e=>{const f={pay:key,open:floKey,check:cntKey}[S.view];if(!f||$('ask').open)return;if(/^\d$/.test(e.key))f(e.key);else if(e.key==='Backspace')f('BS')});
+document.addEventListener('visibilitychange',()=>document.hidden||draw());
+draw();
+navigator.storage?.persist?.().catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('csv').onclick=async()=>{
+ const q=v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+ const rows=[['日付','時刻','レシート番号','商品','単価','数量','金額','状態'],...[...sales].sort((a,b)=>a.at-b.at).flatMap(s=>{const d=new Date(s.at);return s.lines.map(l=>[s.day,p2(d.getHours())+':'+p2(d.getMinutes()),s.no,l.name,l.price,l.qty,l.price*l.qty,s.voidAt?'取消済':'売上'])})];
+ const f=new File(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],`uriage-${today()}.csv`,{type:'text/csv'});
+ if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+};
+}
+</script></body></html>
